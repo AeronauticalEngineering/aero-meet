@@ -70,7 +70,7 @@ setInterval(()=>{if($('calendar').open&&roomId)loadCalendar(true)},60000);
 $('calendar').addEventListener('close',()=>{if(!$('calendar').open){calSeq++;$('calLoading').hidden=true;$('calContent').setAttribute('aria-busy','false')}});
 
 let adminToken='',adminTimer,adminTarget=null,adminBusy=false;
-function adminState(token){adminToken=token;clearTimeout(adminTimer);$('adminButton').textContent=token?'⇥ ออกจาก Admin':'🔒 Admin';$('adminBanner').hidden=!token;if(token)adminTimer=setTimeout(()=>logoutAdmin(),900000);if($('calendar').open)renderCalendar()}
+function adminState(token){adminToken=token;clearTimeout(adminTimer);$('adminButtonLabel').textContent=token?'ออกจาก Admin':'Admin';$('adminButton').setAttribute('aria-pressed',String(!!token));$('adminShield').style.display=token?'none':'';$('adminLogout').removeAttribute('hidden');$('adminLogout').style.display=token?'':'none';$('adminBanner').hidden=!token;if(token)adminTimer=setTimeout(()=>logoutAdmin(),900000);if($('calendar').open)renderCalendar()}
 async function logoutAdmin(){const token=adminToken;adminState('');if($('adminManage').open)$('adminManage').close();if(token)try{await api({action:'adminLogout',token},true)}catch(e){}}
 $('adminButton').onclick=()=>{if(adminToken){logoutAdmin();return}$('adminPassword').value='';$('adminLoginMsg').textContent='';$('adminLogin').showModal()};
 $('adminLoginClose').onclick=()=>$('adminLogin').close();
