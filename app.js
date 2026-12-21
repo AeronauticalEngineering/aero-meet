@@ -1,5 +1,5 @@
 // Replace with deployed Apps Script /exec URL
-const API='PUT_APPS_SCRIPT_EXEC_URL_HERE';
+const API='https://script.google.com/macros/s/AKfycbwDyRHPdqilGyHVw9GJFipPawVBPV7_cc9TiYxJ4_FHGvFgVNNK6W-1owlmfY9S6UOS/exec';
 const $=id=>document.getElementById(id), tz='Asia/Bangkok', params=new URLSearchParams(location.search);let current=[],enabled=false,online=false,allRooms=[],roomId='',seq=0;
 const dateKey=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const time=d=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(d));
