@@ -109,27 +109,36 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  let data=null,index=0,page='MEET',started=Date.now(),seconds=30,pauseUntil=0,photoIndex=0,lastPhoto=-1,fetching=false,qrRoom='';
  const root=$('liveBody'),screen=$('liveScreen');
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
- const list=()=>{const p=data?.pages||[];const seen=new Set();return p.filter(x=>!seen.has(x.id)&&seen.add(x.id));};
+ const validImage=x=>{try{return new URL(x).protocol==='https:'}catch{return false}};
+ const content=id=>id==='EVENT'?(data?.events||[]).filter(r=>String(r.title||'').trim()):id==='GALLERY'?(data?.gallery||[]).filter(r=>validImage(r.image)):[];
+ const list=()=>{const p=data?.pages||[];const seen=new Set();return p.filter(x=>!seen.has(x.id)&&seen.add(x.id)&&(!['EVENT','GALLERY'].includes(x.id)||content(x.id).length));};
  const cards=items=>{const wrap=node('div',undefined,'liveCards');for(const [label,value] of items){const c=node('div',label,'liveCard');c.append(node('strong',value));wrap.append(c)}root.append(wrap)};
  const rows=(items)=>{const max=Math.max(1,...items.map(x=>x[1]));for(const [label,value,detail] of items){const r=node('div',undefined,'liveRow'),bar=node('div',undefined,'liveBar');bar.style.width=(100*value/max)+'%';r.append(node('span',label),bar,node('strong',detail||String(value)));root.append(r)}};
  const photo=url=>{try{const u=new URL(url);if(u.protocol!=='https:')return;const im=node('img',undefined,'livePhoto');im.alt='ภาพกิจกรรม';im.referrerPolicy='no-referrer';im.onerror=()=>im.replaceWith(node('p','ไม่สามารถโหลดภาพได้','liveMuted'));im.src=u.href;root.append(im)}catch{}};
  function render(){root.replaceChildren();$('livePage').textContent=page;lastPhoto=photoIndex;
- if(page==='STUDENT'){root.append(node('h2','สถิตินักศึกษา'));const a=data.students;cards([['นักศึกษาทั้งหมด',a.reduce((s,r)=>s+r.count,0)],['หลักสูตร',new Set(a.map(r=>r.program)).size],['ชั้นปี',new Set(a.map(r=>r.year)).size]]);rows(a.map(r=>[r.program+' · ปี '+r.year,r.count]));if(!a.length)root.append(node('p','ยังไม่มีข้อมูลนักศึกษา'))}
+ if(page==='STUDENT'){
+ root.append(node('h2','สถิตินักศึกษา'));const a=data.students||[], groups=new Map(), colors={ANE:'#ff9c35',ANET:'#eab308',AST:'#22c55e',PAE:'#38bdf8',AMT:'#a78bfa',PMT:'#f472b6'};
+ for(const r of a){const k=String(r.program).trim().toUpperCase();if(!k)continue;const g=groups.get(k)||new Map();const y=String(r.year);g.set(y,(g.get(y)||0)+Number(r.count||0));groups.set(k,g)}
+ cards([['นักศึกษาทั้งหมด',a.reduce((s,r)=>s+Number(r.count||0),0)],['หลักสูตร',groups.size],['ชั้นปี',new Set(a.map(r=>String(r.year))).size]]);
+ const grid=node('div',undefined,'studentGrid');root.append(grid);const max=Math.max(1,...a.map(r=>Number(r.count||0)),...[...groups.values()].flatMap(g=>[...g.values()]));
+ for(const k of [...groups.keys()].sort((a,b)=>(Object.keys(colors).includes(a)?Object.keys(colors).indexOf(a):99)-(Object.keys(colors).includes(b)?Object.keys(colors).indexOf(b):99))){const g=groups.get(k),c=node('section',undefined,'studentPanel');c.style.setProperty('--program',colors[k]||'#94a3b8');const head=node('div',undefined,'studentHead');head.append(node('b',k),node('strong',[...g.values()].reduce((s,v)=>s+v,0)+' คน'));c.append(head);for(const [y,v] of [...g].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))){const row=node('div',undefined,'studentYear'),track=node('div',undefined,'studentTrack'),bar=node('div');bar.style.width=100*v/max+'%';track.append(bar);row.append(node('span','ปี '+y),track,node('b',v));c.append(row)}grid.append(c)}if(!a.length)root.append(node('p','ยังไม่มีข้อมูลนักศึกษา'))}
  if(page==='ADMISSION'){
  root.append(node('h2','สถิติการรับสมัคร · ปีการศึกษา 2570'));
  const src=data.admissionSource;if(!src?.ok){root.append(node('p',src?.error||'กรุณาอัปเดต Backend V3.1','liveMuted'));return;}
  const a=src.rows, sum=k=>a.reduce((s,r)=>s+r[k],0), fmt=n=>n.toLocaleString('th-TH');
  cards([['ผู้สมัคร',fmt(sum('applicants'))],['สมัครสมบูรณ์',fmt(sum('completed'))],['มีสิทธิ์สอบ',fmt(sum('eligible'))],['สอบสัมภาษณ์',fmt(sum('interviewed'))],['รายงานตัว',fmt(sum('reported'))]]);root.lastChild.classList.add('admissionCards');
- const groups=new Map();for(const r of a){const k=r.program.toUpperCase(),g=groups.get(k)||{name:r.program,applicants:0,reported:0};g.applicants+=r.applicants;g.reported+=r.reported;groups.set(k,g);}
+ const groups=new Map();for(const r of a){const k=r.program.toUpperCase(),g=groups.get(k)||{name:r.program,applicants:0,reported:0};g.applicants+=r.applicants;g.reported+=r.reported;g.rounds=g.rounds||new Map();g.rounds.set(r.round,(g.rounds.get(r.round)||0)+r.reported);groups.set(k,g);}
  const wrap=node('div',undefined,'admissionSplit'),left=node('section',undefined,'admissionPanel'),right=node('section',undefined,'admissionPanel');wrap.append(left,right);root.append(wrap);
  const target=src.targets;left.append(node('h3',target?'รายงานตัวเทียบเป้าหมาย':'ผู้สมัคร / รายงานตัว รายหลักสูตร'));
  if(target){const total=[...groups.keys()].reduce((s,k)=>s+target[k],0);left.append(node('h2',fmt(sum('reported'))+' / '+fmt(total)+' คน · '+(total?(100*sum('reported')/total).toFixed(1)+'%':'—')));}
- for(const [k,g] of groups){const t=target?target[k]:g.applicants, line=node('div',undefined,'admissionLine'),label=node('div',g.name+' · '+fmt(g.reported)+' / '+fmt(t)+(target&&t?' · '+(100*g.reported/t).toFixed(1)+'%':'')),track=node('div',undefined,'admissionTrack'),bar=node('div');bar.style.width=(t?Math.min(100,100*g.reported/t):0)+'%';track.append(bar);line.append(label,track);left.append(line);}
+ const roundColors={'0':'#f59e0b','1':'#f05a00','2':'#0284c7','3':'#0d9488','4':'#9333ea','พิเศษ':'#e52178'};
+ for(const [k,g] of groups){const t=target?target[k]:g.applicants,line=node('div',undefined,'admissionLine'),label=node('div',g.name+' · '+fmt(g.reported)+' / '+fmt(t)+(target&&t?' · '+(100*g.reported/t).toFixed(1)+'%':'')),track=node('div',undefined,'admissionTrack');for(const [round,v] of g.rounds){if(!v)continue;const bar=node('div',String(v));bar.style.width=(100*v/Math.max(1,t,g.reported))+'%';bar.style.background=roundColors[round]||'#94a3b8';bar.title='รอบ '+round+' : '+v;track.append(bar)}line.append(label,track);left.append(line)}
+ const legend=node('div',undefined,'roundLegend');for(const [r,c] of Object.entries(roundColors)){const item=node('span','● รอบ '+r);item.style.color=c;legend.append(item)}left.append(legend);
  right.append(node('h3','กำลังเปิดรับสมัคร'));if(src.rounds===null)right.append(node('p','ยังไม่สามารถอ่านโครงสร้าง ROUND ได้','liveMuted'));else if(!src.rounds.length)right.append(node('p','ไม่มีรอบเปิดรับสมัคร'));else for(const r of src.rounds){const c=node('div',r.title,'liveCard');c.append(node('strong',r.days===0?'ปิดวันนี้':r.days+' วัน'));if(r.applicants!=null)c.append(node('p','ผู้สมัคร '+fmt(r.applicants)+' คน'));if(r.end)c.append(node('small','ปิดรับ '+new Date(r.end+'T00:00:00+07:00').toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'}),'liveMuted'));right.append(c);}
  const special=a.filter(r=>/^(aerocamp|flight\s*sim)$/i.test(r.program));right.append(node('small','กิจกรรมพิเศษ: สมัคร '+fmt(special.reduce((s,r)=>s+r.applicants,0))+' · รายงานตัว '+fmt(special.reduce((s,r)=>s+r.reported,0))+' (รวมในยอดด้านบน)','liveMuted'));
  root.append(node('small','แหล่งข้อมูล: Admission Dashboard 2570 · '+new Date(src.updated).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok'})+' · จำนวนรายการ ไม่ใช่บุคคลไม่ซ้ำ','liveMuted'));
  }
- if(page==='EVENT'||page==='GALLERY'){const a=page==='EVENT'?data.events:data.gallery;const r=a[photoIndex%Math.max(1,a.length)];root.append(node('h2',page==='EVENT'?'กิจกรรมที่กำลังจะมาถึง':'ภาพกิจกรรม'));if(!r){root.append(node('p','ยังไม่มีข้อมูล'));return}root.append(node('h2',r.title));if(page==='EVENT')root.append(node('p',[r.date,r.time,r.location].filter(Boolean).join(' · '),'liveMuted'));if(r.image)photo(r.image)}
+ if(page==='EVENT'||page==='GALLERY'){const a=content(page);const r=a[photoIndex%Math.max(1,a.length)];root.append(node('h2',page==='EVENT'?'กิจกรรมที่กำลังจะมาถึง':'ภาพกิจกรรม'));if(!r){root.append(node('p','ยังไม่มีข้อมูล'));return}root.append(node('h2',r.title));if(page==='EVENT')root.append(node('p',[r.date,r.time,r.location].filter(Boolean).join(' · '),'liveMuted'));if(r.image)photo(r.image)}
  }
  function show(id,d){page=id;seconds=d;started=Date.now();photoIndex=0;screen.hidden=id==='MEET';if(id!=='MEET')render();$('liveToggle').textContent='▶ LIVE';}
  function meetPause(){show('MEET',30);pauseUntil=Date.now()+60000;}
@@ -137,7 +146,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  $('liveNextMain').onclick=$('liveNextPage').onclick=nextPage;
  $('liveBack').onclick=meetPause;$('liveToggle').onclick=()=>{pauseUntil=0;started=0;};
  document.addEventListener('pointerdown',e=>{if(e.target.closest('#liveToggle,#liveNextMain,#liveNextPage,#liveBack'))return;if(!screen.hidden){meetPause();return}pauseUntil=Date.now()+60000;});
- async function load(){if(fetching)return;fetching=true;try{data=await api({action:'liveDisplay'});if(page!=='MEET')render()}catch(e){if(!data)$('liveToggle').textContent='LIVE · รอข้อมูล';}finally{fetching=false}}
+ async function load(){if(fetching)return;fetching=true;try{data=await api({action:'liveDisplay'});if(page!=='MEET'){if(!list().some(x=>x.id===page)){const p=list();const n=p.find(x=>x.id==='MEET')||p[0];show(n?.id||'MEET',n?.seconds||30)}else render()}}catch(e){if(!data)$('liveToggle').textContent='LIVE · รอข้อมูล';}finally{fetching=false}}
  $('refreshMain').addEventListener('click',load);load();setInterval(load,60000);
  setInterval(()=>{const now=Date.now(),status=$('english').textContent,urgent=['IN USE','STARTING SOON','OFFLINE','CONNECTING'].includes(status),night=document.body.classList.contains('nightMode');
  if(urgent||night||adminToken||document.querySelector('dialog[open]')||document.hidden){if(page!=='MEET')show('MEET',30);started=now;return}
