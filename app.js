@@ -104,7 +104,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
 
 // AERO LIVE V3.0 — isolated signage module, existing booking code unchanged.
 (()=>{
- const mode=params.get('mode');if(mode!=='display')return;
+ const mode=params.get('mode');if(mode==='mobile'||mode==='meet'||(mode!=='display'&&matchMedia('(max-width:700px)').matches))return;
  document.body.classList.add('liveEnabled');
  let data=null,index=0,page='MEET',started=Date.now(),seconds=30,pauseUntil=0,photoIndex=0,lastPhoto=-1,fetching=false,qrRoom='';
  const root=$('liveBody'),screen=$('liveScreen');
@@ -133,7 +133,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  }
  function show(id,d){page=id;seconds=d;started=Date.now();photoIndex=0;screen.hidden=id==='MEET';if(id!=='MEET')render();$('liveToggle').textContent='▶ LIVE';}
  function meetPause(){show('MEET',30);pauseUntil=Date.now()+60000;}
- function nextPage(){if(adminToken||document.querySelector('dialog[open]'))return;const p=list();if(!p.length){$('liveToggle').textContent='LIVE · รอข้อมูล';return;}pauseUntil=0;const at=p.findIndex(x=>x.id===page);index=(at+1)%p.length;show(p[index].id,p[index].seconds);}
+ async function nextPage(){if(!data){await load();}if(adminToken||document.querySelector('dialog[open]'))return;const p=list();if(!p.length){$('liveToggle').textContent='LIVE · รอข้อมูล';return;}pauseUntil=0;const at=p.findIndex(x=>x.id===page);index=(at+1)%p.length;show(p[index].id,p[index].seconds);}
  $('liveNextMain').onclick=$('liveNextPage').onclick=nextPage;
  $('liveBack').onclick=meetPause;$('liveToggle').onclick=()=>{pauseUntil=0;started=0;};
  document.addEventListener('pointerdown',e=>{if(e.target.closest('#liveToggle,#liveNextMain,#liveNextPage,#liveBack'))return;if(!screen.hidden){meetPause();return}pauseUntil=Date.now()+60000;});
