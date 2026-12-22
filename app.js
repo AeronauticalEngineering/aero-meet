@@ -110,7 +110,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  const root=$('liveBody'),screen=$('liveScreen');
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
  const validImage=x=>{try{return new URL(x).protocol==='https:'}catch{return false}};
- const content=id=>id==='EVENT'?(data?.events||[]).filter(r=>String(r.title||'').trim()):id==='GALLERY'?(data?.gallery||[]).filter(r=>validImage(r.image)):[];
+ const content=id=>id==='EVENT'?(data?.events||[]).filter(r=>String(r.title||'').trim()&&(r.end_date||r.date)>=dateKey()):id==='GALLERY'?(data?.gallery||[]).filter(r=>validImage(r.image)):[];
  const list=()=>{const p=data?.pages||[];const seen=new Set();return p.filter(x=>!seen.has(x.id)&&seen.add(x.id)&&(!['EVENT','GALLERY'].includes(x.id)||content(x.id).length));};
  const cards=items=>{const wrap=node('div',undefined,'liveCards');for(const [label,value] of items){const c=node('div',label,'liveCard');c.append(node('strong',value));wrap.append(c)}root.append(wrap)};
  const rows=(items)=>{const max=Math.max(1,...items.map(x=>x[1]));for(const [label,value,detail] of items){const r=node('div',undefined,'liveRow'),bar=node('div',undefined,'liveBar');bar.style.width=(100*value/max)+'%';r.append(node('span',label),bar,node('strong',detail||String(value)));root.append(r)}};
@@ -140,7 +140,19 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  const special=a.filter(r=>/^(aerocamp|flight\s*sim)$/i.test(r.program));right.append(node('small','กิจกรรมพิเศษ: สมัคร '+fmt(special.reduce((s,r)=>s+r.applicants,0))+' · รายงานตัว '+fmt(special.reduce((s,r)=>s+r.reported,0))+' (รวมในยอดด้านบน)','liveMuted'));
  root.append(node('small','แหล่งข้อมูล: Admission Dashboard 2570 · '+new Date(src.updated).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok'})+' · จำนวนรายการ ไม่ใช่บุคคลไม่ซ้ำ','liveMuted'));
  }
- if(page==='EVENT'||page==='GALLERY'){const a=content(page);const r=a[photoIndex%Math.max(1,a.length)];root.append(node('h2',page==='EVENT'?'กิจกรรมที่กำลังจะมาถึง':'ภาพกิจกรรม'));if(!r){root.append(node('p','ยังไม่มีข้อมูล'));return}root.append(node('h2',r.title));if(page==='EVENT')root.append(node('p',[r.date,r.time,r.location].filter(Boolean).join(' · '),'liveMuted'));if(r.image)photo(r.image)}
+ if(page==='EVENT'){
+ const a=content(page),r=a[photoIndex%Math.max(1,a.length)];if(!r)return;
+ const today=dateKey(),end=r.end_date||r.date,days=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000),total=days(r.date,end)+1,active=today>=r.date,day=days(r.date,today)+1;
+ const fmt=d=>new Date(d+'T12:00:00+07:00').toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'});
+ const layout=node('section',undefined,'eventLayout'),info=node('div',undefined,'eventInfo');layout.append(info);root.append(layout);
+ info.style.setProperty('--eventAccent',active?'#2dd4bf':'#ff9c35');
+ info.append(node('div',active?'EVENT IN PROGRESS':'UPCOMING EVENT','eventLabel'),node('h2',r.title,'eventTitle'));
+ const count=node('div',undefined,'eventCount');count.append(node('strong',active?(total===1?'วันนี้':`DAY ${day}/${total}`):days(today,r.date)+' วัน'),node('span',active?'กำลังจัดกิจกรรม':'ก่อนเริ่มกิจกรรม'));info.append(count);
+ const details=node('div',undefined,'eventDetails');for(const [ic,label,value] of [['file','วันที่',r.date===end?fmt(r.date):fmt(r.date)+' – '+fmt(end)],['clock','เวลา',r.time||'ไม่ระบุ'],['flag','สถานที่',r.location||'ไม่ระบุ']]){const c=node('div',undefined,'eventDetail');c.append(ai(ic),node('small',label),node('b',value));details.append(c)}info.append(details);
+ if(total>1){const track=node('div',undefined,'eventDayTrack'),bar=node('div');bar.style.width=(active?Math.min(100,day/total*100):0)+'%';track.append(bar);info.append(track,node('small','ระยะเวลากิจกรรม '+total+' วัน','liveMuted'))}
+ if(validImage(r.image)){const im=node('img',undefined,'eventPoster');im.alt=r.title;im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();layout.classList.remove('withPoster')};layout.classList.add('withPoster');layout.prepend(im);im.src=r.image;}
+ }
+ if(page==='GALLERY'){const a=content(page),r=a[photoIndex%Math.max(1,a.length)];root.append(node('h2','ภาพกิจกรรม'));if(!r)return;root.append(node('h2',r.title));if(r.image)photo(r.image)}
  }
  const progress=$('liveProgress');
  function animateProgress(){if(!screen.hidden){const remaining=Math.max(0,Math.min(1,1-(Date.now()-started)/(Math.max(1,seconds)*1000)));progress.style.transform='scaleX('+remaining+')';}requestAnimationFrame(animateProgress);}
@@ -162,6 +174,6 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  $('liveNotice').textContent=data.announcements.length?data.announcements[Math.floor(now/10000)%data.announcements.length]:'';
  if(qrRoom!==roomId&&roomId&&window.QRCode){const u=new URL('https://aero-meet-room.vercel.app/');u.searchParams.set('mode','mobile');u.searchParams.set('room',roomId);$('liveQR').replaceChildren();new QRCode($('liveQR'),{text:u.href,width:160,height:160});qrRoom=roomId}
  
- if(page==='GALLERY'||page==='EVENT'){photoIndex=Math.floor((now-started)/10000);if(photoIndex!==lastPhoto)render()}
+ if(page==='GALLERY'||page==='EVENT'){photoIndex=Math.floor((now-started)/(page==='EVENT'?Math.max(1000,seconds*1000/Math.max(1,content(page).length)):10000));if(photoIndex!==lastPhoto)render()}
  },500);
 })();
