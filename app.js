@@ -109,12 +109,17 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  let data=null,index=0,page='MEET',started=Date.now(),seconds=30,pauseUntil=0,photoIndex=0,lastPhoto=-1,fetching=false,qrRoom='';
  const root=$('liveBody'),screen=$('liveScreen');
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
- const validImage=x=>{try{return new URL(x).protocol==='https:'}catch{return false}};
+ const imageCandidates=x=>{try{const u=new URL(String(x||'').trim());if(u.protocol!=='https:')return [];if(u.hostname==='drive.google.com'){const id=u.pathname.match(/\/file\/d\/([\w-]+)/)?.[1]||u.searchParams.get('id');if(id&&/^[\w-]+$/.test(id)){const key=u.searchParams.get('resourcekey');const suffix=key?'&resourcekey='+encodeURIComponent(key):'';return ['https://drive.google.com/thumbnail?id='+id+'&sz=w1920'+suffix,'https://drive.google.com/uc?export=view&id='+id+suffix];}}return [u.href]}catch{return []}};
+ const validImage=x=>imageCandidates(x).length>0;
+ const imageCache=new Map();
+ function preloadImage(url){const key=String(url||'');if(imageCache.has(key))return imageCache.get(key);const promise=new Promise(resolve=>{const candidates=imageCandidates(key);function attempt(){const src=candidates.shift();if(!src){resolve(null);return}const im=new Image();im.referrerPolicy='no-referrer';let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);im.onload=im.onerror=null;if(ok)resolve(src);else attempt()};const timer=setTimeout(()=>finish(false),8000);im.onload=()=>finish(true);im.onerror=()=>finish(false);im.src=src}attempt()});imageCache.set(key,promise);promise.then(src=>{if(!src)setTimeout(()=>{if(imageCache.get(key)===promise)imageCache.delete(key)},60000)});if(imageCache.size>100)imageCache.delete(imageCache.keys().next().value);return promise;}
+ function attachImage(im,url,onFail,onReady){preloadImage(url).then(src=>{if(!im.isConnected)return;if(!src){onFail();return}im.onerror=onFail;im.onload=()=>{if(im.isConnected&&onReady)onReady()};im.src=src;});}
+
  const content=id=>id==='EVENT'?(data?.events||[]).filter(r=>String(r.title||'').trim()&&(r.end_date||r.date)>=dateKey()):id==='GALLERY'?(data?.gallery||[]).filter(r=>validImage(r.image)):[];
  const list=()=>{const p=data?.pages||[];const seen=new Set();return p.filter(x=>!seen.has(x.id)&&seen.add(x.id)&&(!['EVENT','GALLERY'].includes(x.id)||content(x.id).length));};
  const cards=items=>{const wrap=node('div',undefined,'liveCards');for(const [label,value] of items){const c=node('div',label,'liveCard');c.append(node('strong',value));wrap.append(c)}root.append(wrap)};
  const rows=(items)=>{const max=Math.max(1,...items.map(x=>x[1]));for(const [label,value,detail] of items){const r=node('div',undefined,'liveRow'),bar=node('div',undefined,'liveBar');bar.style.width=(100*value/max)+'%';r.append(node('span',label),bar,node('strong',detail||String(value)));root.append(r)}};
- const photo=url=>{try{const u=new URL(url);if(u.protocol!=='https:')return;const im=node('img',undefined,'livePhoto');im.alt='ภาพกิจกรรม';im.referrerPolicy='no-referrer';im.onerror=()=>im.replaceWith(node('p','ไม่สามารถโหลดภาพได้','liveMuted'));im.src=u.href;root.append(im)}catch{}};
+ const photo=url=>{if(!validImage(url))return;const im=node('img',undefined,'livePhoto');im.alt='ภาพกิจกรรม';im.referrerPolicy='no-referrer';root.append(im);attachImage(im,url,()=>im.replaceWith(node('p','ไม่สามารถโหลดภาพได้','liveMuted')));};
  function render(){root.replaceChildren();screen.dataset.page=page; $('livePage').textContent=page;lastPhoto=photoIndex;
  if(page==='STUDENT'){
  root.append(node('h2','สถิตินักศึกษา'));const a=data.students||[], groups=new Map(), colors={ANE:'#ff9c35',ANET:'#eab308',AST:'#22c55e',PAE:'#38bdf8',AMT:'#a78bfa',PMT:'#f472b6'};
@@ -150,7 +155,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  const count=node('div',undefined,'eventCount');count.append(node('strong',active?(total===1?'วันนี้':`DAY ${day}/${total}`):days(today,r.date)+' วัน'),node('span',active?'กำลังจัดกิจกรรม':'ก่อนเริ่มกิจกรรม'));info.append(count);
  const details=node('div',undefined,'eventDetails');for(const [ic,label,value] of [['file','วันที่',r.date===end?fmt(r.date):fmt(r.date)+' – '+fmt(end)],['clock','เวลา',r.time||'ไม่ระบุ'],['flag','สถานที่',r.location||'ไม่ระบุ']]){const c=node('div',undefined,'eventDetail');c.append(ai(ic),node('small',label),node('b',value));details.append(c)}info.append(details);
  if(total>1){const track=node('div',undefined,'eventDayTrack'),bar=node('div');bar.style.width=(active?Math.min(100,day/total*100):0)+'%';track.append(bar);info.append(track,node('small','ระยะเวลากิจกรรม '+total+' วัน','liveMuted'))}
- if(validImage(r.image)){const im=node('img',undefined,'eventPoster');im.alt=r.title;im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();layout.classList.remove('withPoster')};layout.classList.add('withPoster');layout.prepend(im);im.src=r.image;}
+ if(validImage(r.image)){const im=node('img',undefined,'eventPoster');im.alt=r.title;im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();layout.classList.remove('withPoster')};im.hidden=true;layout.prepend(im);attachImage(im,r.image,im.onerror,()=>{im.hidden=false;layout.classList.add('withPoster')});}
  }
  if(page==='GALLERY'){const a=content(page),r=a[photoIndex%Math.max(1,a.length)];root.append(node('h2','ภาพกิจกรรม'));if(!r)return;root.append(node('h2',r.title));if(r.image)photo(r.image)}
  }
@@ -163,7 +168,7 @@ $('detailClose').onclick=$('detailDone').onclick=()=>$('bookingDetail').close();
  $('liveNextMain').onclick=$('liveNextPage').onclick=nextPage;
  $('liveBack').onclick=meetPause;$('liveToggle').onclick=()=>{pauseUntil=0;started=0;};
  document.addEventListener('pointerdown',e=>{if(e.target.closest('#liveToggle,#liveNextMain,#liveNextPage,#liveBack'))return;if(!screen.hidden){meetPause();return}pauseUntil=Date.now()+60000;});
- async function load(){if(fetching)return;fetching=true;try{data=await api({action:'liveDisplay'});if(page!=='MEET'){if(!list().some(x=>x.id===page)){const p=list();const n=p.find(x=>x.id==='MEET')||p[0];show(n?.id||'MEET',n?.seconds||30)}else render()}}catch(e){if(!data)$('liveToggle').textContent='LIVE · รอข้อมูล';}finally{fetching=false}}
+ async function load(){if(fetching)return;fetching=true;try{data=await api({action:'liveDisplay'});for(const r of [...content('EVENT'),...content('GALLERY')])if(validImage(r.image))preloadImage(r.image);if(page!=='MEET'){if(!list().some(x=>x.id===page)){const p=list();const n=p.find(x=>x.id==='MEET')||p[0];show(n?.id||'MEET',n?.seconds||30)}else render()}}catch(e){if(!data)$('liveToggle').textContent='LIVE · รอข้อมูล';}finally{fetching=false}}
  $('refreshMain').addEventListener('click',load);load();setInterval(load,60000);
  setInterval(()=>{const now=Date.now(),status=$('english').textContent,urgent=['IN USE','STARTING SOON','OFFLINE','CONNECTING'].includes(status),night=document.body.classList.contains('nightMode');
  if(urgent||night||adminToken||document.querySelector('dialog[open]')||document.hidden){if(page!=='MEET')show('MEET',30);started=now;return}
